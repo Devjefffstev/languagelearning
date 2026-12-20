@@ -42,3 +42,4 @@ func (b *MemoryBroker) Subscribe(eventType string, handler func(ctx context.Cont
 	b.subscribers[eventType] = append(b.subscribers[eventType], handler)
 	return nil
 }
+func injectedEmptyFunction() {}
