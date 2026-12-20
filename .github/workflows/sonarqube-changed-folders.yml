@@ -113,14 +113,55 @@ jobs:
             echo "extra_args=-Dsonar.inclusions=${inclusions}"
           } >> "$GITHUB_OUTPUT"
 
+  coverage:
+    name: TypeScript tests and coverage
+    needs: detect
+    if: ${{ needs.detect.outputs.scan == 'true' && (needs.detect.outputs.folders == '.' || contains(needs.detect.outputs.folders, 'typescript')) }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: typescript/package-lock.json
+
+      - name: Install dependencies
+        working-directory: typescript
+        run: npm ci
+
+      - name: Type check
+        working-directory: typescript
+        run: npm run check
+
+      - name: Run tests and generate coverage
+        working-directory: typescript
+        run: npm test
+
+      - name: Stage coverage artifact
+        run: |
+          mkdir -p artifacts/typescript/coverage
+          cp typescript/coverage/lcov.info artifacts/typescript/coverage/lcov.info
+
+      - name: Upload coverage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: typescript-coverage
+          path: artifacts
+          if-no-files-found: error
+
   sonar:
     name: SonarQube scan
-    needs: detect
-    if: ${{ needs.detect.outputs.scan == 'true' }}
+    needs: [detect, coverage]
+    if: ${{ always() && needs.detect.outputs.scan == 'true' && (needs.coverage.result == 'success' || needs.coverage.result == 'skipped') }}
     uses: ./.github/workflows/sonarqube-scan-reusable.yml
     with:
       project_base_dir: .
       extra_args: ${{ needs.detect.outputs.extra_args }}
+      coverage-artifact: ${{ needs.coverage.result == 'success' && 'typescript-coverage' || '' }}
     secrets:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
       SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
