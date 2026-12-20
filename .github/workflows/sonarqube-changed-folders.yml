@@ -1,0 +1,104 @@
+name: SonarQube Changed Folders
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - "typescript/**"
+      - "go/**"
+      - "sonar-project.properties"
+      - ".github/workflows/sonarqube-changed-folders.yml"
+      - ".github/workflows/sonarqube-scan-reusable.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  detect:
+    name: Detect changed folders
+    runs-on: ubuntu-latest
+    outputs:
+      scan: ${{ steps.detect.outputs.scan }}
+      folders: ${{ steps.detect.outputs.folders }}
+      extra_args: ${{ steps.detect.outputs.extra_args }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Detect changed folders
+        id: detect
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+
+          mapfile -t changed < <(git diff --name-only "${BASE_SHA}...${HEAD_SHA}")
+
+          declare -A seen=()
+          whole=false
+
+          for file in "${changed[@]}"; do
+            case "$file" in
+              typescript/*|go/*)
+                seen["${file%%/*}"]=1
+                ;;
+              sonar-project.properties|.github/workflows/sonarqube-changed-folders.yml|.github/workflows/sonarqube-scan-reusable.yml)
+                whole=true
+                ;;
+            esac
+          done
+
+          if [[ "$whole" == true ]]; then
+            echo "Whole project changed (config/workflow); scanning all sources."
+            {
+              echo "scan=true"
+              echo "folders=."
+              echo "extra_args="
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ "${#seen[@]}" -eq 0 ]]; then
+            echo "No scannable folder changed; skipping scan."
+            {
+              echo "scan=false"
+              echo "folders="
+              echo "extra_args="
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          mapfile -t folders < <(printf '%s\n' "${!seen[@]}" | sort)
+          inclusions=""
+          for folder in "${folders[@]}"; do
+            if [[ -z "$inclusions" ]]; then
+              inclusions="${folder}/**"
+            else
+              inclusions="${inclusions},${folder}/**"
+            fi
+          done
+
+          echo "Changed folders: ${folders[*]}"
+          echo "sonar.inclusions=${inclusions}"
+          {
+            echo "scan=true"
+            echo "folders=$(IFS=,; echo "${folders[*]}")"
+            echo "extra_args=-Dsonar.inclusions=${inclusions}"
+          } >> "$GITHUB_OUTPUT"
+
+  sonar:
+    name: SonarQube scan
+    needs: detect
+    if: ${{ needs.detect.outputs.scan == 'true' }}
+    uses: ./.github/workflows/sonarqube-scan-reusable.yml
+    with:
+      project_base_dir: .
+      extra_args: ${{ needs.detect.outputs.extra_args }}
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
