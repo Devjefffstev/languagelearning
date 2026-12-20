@@ -4,9 +4,21 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
     paths:
-      - "typescript/**"
+      - "ADK/**"
+      - "claude/**"
+      - "cloudflare/**"
+      - "docker/**"
       - "go/**"
+      - "javascript/**"
+      - "jenkins/**"
+      - "kubernetes/**"
+      - "opentelemetry/**"
+      - "python/**"
+      - "supabase/**"
+      - "terraform/**"
+      - "typescript/**"
       - "sonar-project.properties"
+      - ".github/sonar-components.json"
       - ".github/workflows/sonarqube-changed-folders.yml"
       - ".github/workflows/sonarqube-scan-reusable.yml"
 
@@ -37,6 +49,14 @@ jobs:
         run: |
           set -euo pipefail
 
+          COMPONENT_FILE=".github/sonar-components.json"
+
+          mapfile -t components < <(jq -r '.components | keys[]' "$COMPONENT_FILE")
+          declare -A known=()
+          for component in "${components[@]}"; do
+            known["$component"]=1
+          done
+
           mapfile -t changed < <(git diff --name-only "${BASE_SHA}...${HEAD_SHA}")
 
           declare -A seen=()
@@ -44,11 +64,14 @@ jobs:
 
           for file in "${changed[@]}"; do
             case "$file" in
-              typescript/*|go/*)
-                seen["${file%%/*}"]=1
-                ;;
-              sonar-project.properties|.github/workflows/sonarqube-changed-folders.yml|.github/workflows/sonarqube-scan-reusable.yml)
+              sonar-project.properties|$COMPONENT_FILE|.github/workflows/sonarqube-changed-folders.yml|.github/workflows/sonarqube-scan-reusable.yml)
                 whole=true
+                ;;
+              */*)
+                folder="${file%%/*}"
+                if [[ -n "${known[$folder]:-}" ]]; then
+                  seen["$folder"]=1
+                fi
                 ;;
             esac
           done

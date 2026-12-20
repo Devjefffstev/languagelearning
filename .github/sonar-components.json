@@ -1,0 +1,17 @@
+{
+  "components": {
+    "ADK": { "sources": "ADK" },
+    "claude": { "sources": "claude" },
+    "cloudflare": { "sources": "cloudflare" },
+    "docker": { "sources": "docker" },
+    "go": { "sources": "go" },
+    "javascript": { "sources": "javascript" },
+    "jenkins": { "sources": "jenkins" },
+    "kubernetes": { "sources": "kubernetes" },
+    "opentelemetry": { "sources": "opentelemetry" },
+    "python": { "sources": "python" },
+    "supabase": { "sources": "supabase" },
+    "terraform": { "sources": "terraform" },
+    "typescript": { "sources": "typescript/src" }
+  }
+}
