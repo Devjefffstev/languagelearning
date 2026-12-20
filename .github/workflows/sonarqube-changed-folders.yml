@@ -10,7 +10,6 @@ on:
       - "docker/**"
       - "go/**"
       - "javascript/**"
-      - "jenkins/**"
       - "kubernetes/**"
       - "opentelemetry/**"
       - "python/**"

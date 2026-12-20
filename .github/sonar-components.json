@@ -6,7 +6,6 @@
     "docker": { "sources": "docker" },
     "go": { "sources": "go" },
     "javascript": { "sources": "javascript" },
-    "jenkins": { "sources": "jenkins" },
     "kubernetes": { "sources": "kubernetes" },
     "opentelemetry": { "sources": "opentelemetry" },
     "python": { "sources": "python" },
