@@ -1,0 +1,93 @@
+name: SonarQube Scan (Reusable)
+
+on:
+  workflow_call:
+    inputs:
+      project_base_dir:
+        description: "Directory containing sonar-project.properties"
+        type: string
+        required: false
+        default: "."
+      extra_args:
+        description: "Extra -D arguments appended to the scan"
+        type: string
+        required: false
+        default: ""
+      coverage-artifact:
+        description: "Optional coverage artifact name downloaded into the workspace root"
+        type: string
+        required: false
+        default: ""
+    secrets:
+      SONAR_TOKEN:
+        description: "SonarQube analysis token"
+        required: true
+      SONAR_HOST_URL:
+        description: "SonarQube server URL"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    name: SonarQube scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download coverage artifact
+        if: ${{ inputs.coverage-artifact != '' }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ${{ inputs.coverage-artifact }}
+          path: .
+
+      - name: Prepare scanner arguments
+        id: scanner_args
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BRANCH: ${{ github.head_ref }}
+          PR_BASE: ${{ github.base_ref }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EXTRA_ARGS: ${{ inputs.extra_args }}
+        run: |
+          set -euo pipefail
+
+          args=(
+            "-Dsonar.qualitygate.wait=true"
+            "-Dsonar.qualitygate.timeout=300"
+          )
+
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            args+=(
+              "-Dsonar.pullrequest.key=${PR_NUMBER}"
+              "-Dsonar.pullrequest.branch=${PR_BRANCH}"
+              "-Dsonar.pullrequest.base=${PR_BASE}"
+              "-Dsonar.scm.revision=${PR_HEAD_SHA}"
+            )
+          fi
+
+          {
+            echo "args<<EOF"
+            printf '%s\n' "${args[@]}"
+            if [[ -n "${EXTRA_ARGS}" ]]; then
+              printf '%s\n' "${EXTRA_ARGS}"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: SonarQube Scan
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+        with:
+          projectBaseDir: ${{ inputs.project_base_dir }}
+          args: ${{ steps.scanner_args.outputs.args }}
